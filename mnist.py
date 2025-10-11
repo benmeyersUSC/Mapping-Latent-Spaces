@@ -36,17 +36,15 @@ def plot_original_vs_reconstructed(originals, recs, n=10, figsize=(12, 4), cmap=
     else:
         plt.show()
 
-def get_models(inp):
+def get_models(inp, latent_size=32):
     # encoder
     e = Dense(256, activation='relu')(inp)
-    e = Dense(128, activation='relu')(e)
-    latent = Dense(64, activation='relu', name='latent')(e)
+    latent = Dense(latent_size, activation='relu', name='latent')(e)
     encoder = Model(inputs=inp, outputs=latent, name='encoder')
 
     # decoder
-    latent_input = Input(shape=(64,), name='latent_input')
-    d = Dense(128, activation='relu')(latent_input)
-    d = Dense(256, activation='relu')(d)
+    latent_input = Input(shape=(latent_size,), name='latent_input')
+    d = Dense(256, activation='relu')(latent_input)
     decoded_output = Dense(784, activation='sigmoid', name='decoder_output')(d)
     decoder = Model(inputs=latent_input, outputs=decoded_output, name='decoder')
 
@@ -54,6 +52,8 @@ def get_models(inp):
     auto_output = decoder(encoder(inp))
     autoencoder = Model(inputs=inp, outputs=auto_output, name='autoencoder')
     autoencoder.compile(optimizer='adam', loss='mse')
+
+    print(f"Autoencoder Summary:\n{autoencoder.summary()}")
     
     return encoder, decoder, autoencoder
 
@@ -65,10 +65,11 @@ def evaluate_model(autoencoder, x_test, title="Autoencoder", save=False):
 
 def stitch_models(inp, encoder, decoder, linear_maps=0):
     latent = encoder(inp)
+    latent_shape = tuple(latent.shape)[1]
     
     mapped = latent
     for i in range(linear_maps):
-        mapped = Dense(64, activation='linear', name=f'linear_map_{i}')(mapped)
+        mapped = Dense(latent_shape, activation='linear', name=f'linear_map_{i}')(mapped)
     
     auto_output = decoder(mapped)
     
@@ -87,12 +88,12 @@ def main():
 
     input_img = Input(shape=(784,))
 
-    EncoderA, DecoderA, AutoencoderA = get_models(input_img)
-    EncoderB, DecoderB, AutoencoderB = get_models(input_img)
+    EncoderA, DecoderA, AutoencoderA = get_models(input_img, latent_size=16)
+    EncoderB, DecoderB, AutoencoderB = get_models(input_img, latent_size=16)
 
     # train autoencoders
-    AutoencoderA.fit(x_train, x_train, epochs=5, batch_size=256, validation_split=0.1, verbose=1)
-    AutoencoderB.fit(x_train, x_train, epochs=5, batch_size=256, validation_split=0.1, verbose=1)
+    AutoencoderA.fit(x_train, x_train, epochs=32, batch_size=256, validation_split=0.1, verbose=1)
+    AutoencoderB.fit(x_train, x_train, epochs=32, batch_size=256, validation_split=0.1, verbose=1)
 
     evaluate_model(AutoencoderA, x_test, title="A --> A", save=True)
     evaluate_model(AutoencoderB, x_test, title="B --> B", save=True)
@@ -111,12 +112,15 @@ def main():
     evaluate_model(AB, x_test, title="A --> B", save=True)
     evaluate_model(BA, x_test, title="B --> A", save=True)
 
+    # stitch A-->B and B-->A with random-init Linear maps
     AB_1 = stitch_models(input_img, EncoderA, DecoderB, linear_maps=1)
     BA_1 = stitch_models(input_img, EncoderB, DecoderA, linear_maps=1)
+    evaluate_model(AB_1, x_test, title="A --> Random Linear --> B", save=True)
+    evaluate_model(BA_1, x_test, title="B --> Random Linear --> A", save=True)
 
-    AB_1.fit(x_train, x_train, epochs=5, batch_size=256, validation_split=0.1, verbose=1)
-    BA_1.fit(x_train, x_train, epochs=5, batch_size=256, validation_split=0.1, verbose=1)
-
+    # train linear maps!
+    AB_1.fit(x_train, x_train, epochs=16, batch_size=256, validation_split=0.1, verbose=1)
+    BA_1.fit(x_train, x_train, epochs=16, batch_size=256, validation_split=0.1, verbose=1)
     evaluate_model(AB_1, x_test, title="A --> Linear --> B", save=True)
     evaluate_model(BA_1, x_test, title="B --> Linear --> A", save=True)
 
