@@ -1,12 +1,10 @@
-# ...existing code...
 import numpy as np
 import matplotlib.pyplot as plt
-from sklearn.manifold import TSNE
 from keras.datasets import mnist
 from keras.models import Model
 from keras.layers import Input, Dense
 
-def plot_original_vs_reconstructed(originals, recs, n=10, figsize=(12, 4), cmap='gray', title="Digits"):
+def plot_original_vs_reconstructed(originals, recs, n=10, figsize=(12, 4), cmap='gray', title="Digits", save=False):
     N = min(len(originals), len(recs), n)
     # ensure flat -> image
     def to_image(arr):
@@ -33,15 +31,17 @@ def plot_original_vs_reconstructed(originals, recs, n=10, figsize=(12, 4), cmap=
             axes[1, i].set_title('Reconstructed')
     fig.suptitle(title)
     plt.tight_layout()
-    plt.show()
+    if save:
+        plt.savefig(f"{title}.png")
+    else:
+        plt.show()
 
-def get_models():
+def get_models(inp):
     # encoder
-    input_img = Input(shape=(784,), name='ae_input')
-    e = Dense(256, activation='relu')(input_img)
+    e = Dense(256, activation='relu')(inp)
     e = Dense(128, activation='relu')(e)
     latent = Dense(64, activation='relu', name='latent')(e)
-    encoder = Model(inputs=input_img, outputs=latent, name='encoder')
+    encoder = Model(inputs=inp, outputs=latent, name='encoder')
 
     # decoder
     latent_input = Input(shape=(64,), name='latent_input')
@@ -51,17 +51,17 @@ def get_models():
     decoder = Model(inputs=latent_input, outputs=decoded_output, name='decoder')
 
     # autoencoder (encoder -> decoder)
-    auto_output = decoder(encoder(input_img))
-    autoencoder = Model(inputs=input_img, outputs=auto_output, name='autoencoder')
+    auto_output = decoder(encoder(inp))
+    autoencoder = Model(inputs=inp, outputs=auto_output, name='autoencoder')
     autoencoder.compile(optimizer='adam', loss='mse')
     
     return encoder, decoder, autoencoder
 
-def evaluate_model(autoencoder, x_test, title="Autoencoder"):
+def evaluate_model(autoencoder, x_test, title="Autoencoder", save=False):
     # Use the full autoencoder to reconstruct
     reconstructed = autoencoder.predict(x_test[:10])
     # Display a few examples
-    plot_original_vs_reconstructed(x_test[:10], reconstructed, n=10, title=title)
+    plot_original_vs_reconstructed(x_test[:10], reconstructed, n=10, title=title, save=save)
 
 def stitch_models(inp, encoder, decoder, linear_maps=0):
     latent = encoder(inp)
@@ -85,15 +85,17 @@ def main():
     x_train = x_train.reshape((x_train.shape[0], -1)).astype('float32') / 255
     x_test = x_test.reshape((x_test.shape[0], -1)).astype('float32') / 255
 
-    EncoderA, DecoderA, AutoencoderA = get_models()
-    EncoderB, DecoderB, AutoencoderB = get_models()
+    input_img = Input(shape=(784,))
+
+    EncoderA, DecoderA, AutoencoderA = get_models(input_img)
+    EncoderB, DecoderB, AutoencoderB = get_models(input_img)
 
     # train autoencoders
     AutoencoderA.fit(x_train, x_train, epochs=5, batch_size=256, validation_split=0.1, verbose=1)
     AutoencoderB.fit(x_train, x_train, epochs=5, batch_size=256, validation_split=0.1, verbose=1)
 
-    evaluate_model(AutoencoderA, x_test, title="A --> A")
-    evaluate_model(AutoencoderB, x_test, title="B --> B")
+    evaluate_model(AutoencoderA, x_test, title="A --> A", save=True)
+    evaluate_model(AutoencoderB, x_test, title="B --> B", save=True)
 
     EncoderA.trainable = False
     DecoderA.trainable = False
@@ -104,19 +106,19 @@ def main():
     AutoencoderB.compile(optimizer='adam', loss='mse')
 
     # sanity check: A and B do not play well
-    AB = stitch_models(Input(shape=(784,)), EncoderA, DecoderB)
-    BA = stitch_models(Input(shape=(784,)), EncoderB, DecoderA)
-    evaluate_model(AB, x_test, title="A --> B")
-    evaluate_model(BA, x_test, title="B --> A")
+    AB = stitch_models(input_img, EncoderA, DecoderB)
+    BA = stitch_models(input_img, EncoderB, DecoderA)
+    evaluate_model(AB, x_test, title="A --> B", save=True)
+    evaluate_model(BA, x_test, title="B --> A", save=True)
 
-    AB_1 = stitch_models(Input(shape=(784,)), EncoderA, DecoderB, linear_maps=1)
-    BA_1 = stitch_models(Input(shape=(784,)), EncoderB, DecoderA, linear_maps=1)
+    AB_1 = stitch_models(input_img, EncoderA, DecoderB, linear_maps=1)
+    BA_1 = stitch_models(input_img, EncoderB, DecoderA, linear_maps=1)
 
     AB_1.fit(x_train, x_train, epochs=5, batch_size=256, validation_split=0.1, verbose=1)
     BA_1.fit(x_train, x_train, epochs=5, batch_size=256, validation_split=0.1, verbose=1)
 
-    evaluate_model(AB_1, x_test, title="A --> Linear --> B")
-    evaluate_model(BA_1, x_test, title="B --> Linear --> A")
+    evaluate_model(AB_1, x_test, title="A --> Linear --> B", save=True)
+    evaluate_model(BA_1, x_test, title="B --> Linear --> A", save=True)
 
 if __name__ == "__main__":
     main()
