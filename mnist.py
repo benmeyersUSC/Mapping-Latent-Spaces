@@ -69,7 +69,7 @@ def stitch_models(inp, encoder, decoder, linear_maps=0):
     
     mapped = latent
     for i in range(linear_maps):
-        mapped = Dense(latent_shape, activation='linear', name=f'linear_map_{i}')(mapped)
+        mapped = Dense(latent_shape, activation='linear', name=f'linear_map_{i}', use_bias=False)(mapped)
     
     auto_output = decoder(mapped)
     
@@ -77,6 +77,44 @@ def stitch_models(inp, encoder, decoder, linear_maps=0):
     autoencoder.compile(optimizer='adam', loss='mse')
     
     return autoencoder
+
+def get_kernel(model, layerName):
+    layer = model.get_layer(layerName)
+
+    kernel = layer.get_weights()   
+
+    return kernel
+
+def diagonalize_matrix(M, tol=1e-10):
+    """
+    Attempts to diagonalize a square matrix M as V D V^-1.
+    
+    Returns:
+        V  : eigenvector matrix
+        D  : diagonal matrix of eigenvalues
+        Vinv : inverse of V
+    """
+
+    # Compute eigenvalues and eigenvectors
+    eigvals, eigvecs = np.linalg.eig(M)
+    
+    # Form the diagonal matrix of eigenvalues
+    D = np.diag(eigvals)
+    
+    # Compute the inverse of eigenvector matrix
+    Vinv = np.linalg.inv(eigvecs)
+    
+    # Reconstruct (for sanity check)
+    M_reconstructed = eigvecs @ D @ Vinv
+
+    # Optional check
+    if np.allclose(M, M_reconstructed, atol=tol):
+        print("✅ Matrix successfully diagonalized (within tolerance).")
+    else:
+        print("⚠️ Matrix may not be fully diagonalizable or numerical error present.")
+
+    return eigvecs, D, Vinv
+
 
 def main():
     # MNIST dataset
@@ -91,12 +129,15 @@ def main():
     EncoderA, DecoderA, AutoencoderA = get_models(input_img, latent_size=16)
     EncoderB, DecoderB, AutoencoderB = get_models(input_img, latent_size=16)
 
-    # train autoencoders
-    AutoencoderA.fit(x_train, x_train, epochs=32, batch_size=256, validation_split=0.1, verbose=1)
-    AutoencoderB.fit(x_train, x_train, epochs=32, batch_size=256, validation_split=0.1, verbose=1)
+    AUTOENCODER_EPOCHS = 25
+    LINEAR_MAP_EPOCHS = 25
 
-    evaluate_model(AutoencoderA, x_test, title="A --> A", save=True)
-    evaluate_model(AutoencoderB, x_test, title="B --> B", save=True)
+    # train autoencoders
+    AutoencoderA.fit(x_train, x_train, epochs=AUTOENCODER_EPOCHS, batch_size=256, validation_split=0.1, verbose=1)
+    AutoencoderB.fit(x_train, x_train, epochs=AUTOENCODER_EPOCHS, batch_size=256, validation_split=0.1, verbose=1)
+
+    evaluate_model(AutoencoderA, x_test, title="A --> A", save=False)
+    evaluate_model(AutoencoderB, x_test, title="B --> B", save=False)
 
     EncoderA.trainable = False
     DecoderA.trainable = False
@@ -109,20 +150,35 @@ def main():
     # sanity check: A and B do not play well
     AB = stitch_models(input_img, EncoderA, DecoderB)
     BA = stitch_models(input_img, EncoderB, DecoderA)
-    evaluate_model(AB, x_test, title="A --> B", save=True)
-    evaluate_model(BA, x_test, title="B --> A", save=True)
+    evaluate_model(AB, x_test, title="A --> B", save=False)
+    evaluate_model(BA, x_test, title="B --> A", save=False)
 
     # stitch A-->B and B-->A with random-init Linear maps
     AB_1 = stitch_models(input_img, EncoderA, DecoderB, linear_maps=1)
     BA_1 = stitch_models(input_img, EncoderB, DecoderA, linear_maps=1)
-    evaluate_model(AB_1, x_test, title="A --> Random Linear --> B", save=True)
-    evaluate_model(BA_1, x_test, title="B --> Random Linear --> A", save=True)
+    evaluate_model(AB_1, x_test, title="A --> Random Linear --> B", save=False)
+    evaluate_model(BA_1, x_test, title="B --> Random Linear --> A", save=False)
 
     # train linear maps!
-    AB_1.fit(x_train, x_train, epochs=16, batch_size=256, validation_split=0.1, verbose=1)
-    BA_1.fit(x_train, x_train, epochs=16, batch_size=256, validation_split=0.1, verbose=1)
-    evaluate_model(AB_1, x_test, title="A --> Linear --> B", save=True)
-    evaluate_model(BA_1, x_test, title="B --> Linear --> A", save=True)
+    AB_1.fit(x_train, x_train, epochs=LINEAR_MAP_EPOCHS, batch_size=256, validation_split=0.1, verbose=1)
+    BA_1.fit(x_train, x_train, epochs=LINEAR_MAP_EPOCHS, batch_size=256, validation_split=0.1, verbose=1)
+    evaluate_model(AB_1, x_test, title="A --> Linear --> B", save=False)
+    evaluate_model(BA_1, x_test, title="B --> Linear --> A", save=False)
+
+    AB_1_kernel = get_kernel(AB_1, "linear_map_0")
+    print("AB_1_kernel (W):\n", AB_1_kernel)
+    print("AB_1_kernel shape:\n", AB_1_kernel[0].shape)
+    BA_1_kernel = get_kernel(AB_1, "linear_map_0")
+    print("BA_1_kernel (W):\n", BA_1_kernel)
+    print("BA_1_kernel shape:\n", BA_1_kernel[0].shape)
+
+
+    # V, D, Vinv = diagonalize_matrix(AB_1_kernel)
+    # print(f"VALID?: {np.allclose(AB_1_kernel, V @ D @ Vinv)}")
+
+    # print("Eigenvalues:", np.round(np.real(np.diag(D)), 3))
+    # print("Sample eigenvector columns:\n", np.round(np.real(V[:, :4]), 3))
+
 
 if __name__ == "__main__":
     main()

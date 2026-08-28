@@ -18,16 +18,42 @@ If (1) simply stitching together a trained Encoder-A and Decoder-B (and the conv
 
 # Results
 
-Check out the image files to see a simplistic version of this experiment carried out!
+Every figure below shows the same ten MNIST digits on top (**Original**) and
+whatever came back out the other side on the bottom (**Reconstructed**). The top
+row is identical in all eight, so the entire story is in the bottom row.
+
+## Baseline: each autoencoder on its own
 
 **A --> A** & **B --> B** are the results from 2 normally trained reconstruction autoencoders
 
+![Encoder-A into Decoder-A: reconstructions closely match the originals](A%20--%3E%20A.png)
+
+![Encoder-B into Decoder-B: reconstructions closely match the originals](B%20--%3E%20B.png)
+
 After these two autoencoders are trained, *their weights are frozen* and can no longer be trained!
+
+## Stitching the halves together
 
 **A --> B** & **B --> A**, though, are what happens when we stitch Encoder-A to Decoder-B...garbled results are exactly what we *hope* to see!
 
-**A --> Random Linear --> B** & **B --> Random Linear --> A** show the results when a linear layer of latent_size is inserted between the encoder and decoder but is untrained. We expect (and get) a similar result to **A --> B** & **B --> A** because this untrained linear layer is random. 
+![Encoder-A into Decoder-B: reconstructions are unrecognizable blobs](A%20--%3E%20B.png)
 
-Finally, **A --> Linear --> B** & **B --> Linear --> A** are the results of *training* the linear layer between Encoder-A and Decoder-B and Encoder-B and Decoder-A, respectively. Importantly, the encoders' and decoders' weights are *frozen* before these stitches. This is exactly our goal as it isolates the linear layer as the sole learned element of the stitched models. 
+![Encoder-B into Decoder-A: reconstructions are unrecognizable blobs](B%20--%3E%20A.png)
+
+## Inserting an untrained linear layer
+
+**A --> Random Linear --> B** & **B --> Random Linear --> A** show the results when a linear layer of latent_size is inserted between the encoder and decoder but is untrained. We expect (and get) a similar result to **A --> B** & **B --> A** because this untrained linear layer is random.
+
+![Encoder-A, an untrained linear layer, then Decoder-B: still unrecognizable](A%20--%3E%20Random%20Linear%20--%3E%20B.png)
+
+![Encoder-B, an untrained linear layer, then Decoder-A: still unrecognizable](B%20--%3E%20Random%20Linear%20--%3E%20A.png)
+
+## Training that linear layer
+
+Finally, **A --> Linear --> B** & **B --> Linear --> A** are the results of *training* the linear layer between Encoder-A and Decoder-B and Encoder-B and Decoder-A, respectively. Importantly, the encoders' and decoders' weights are *frozen* before these stitches. This is exactly our goal as it isolates the linear layer as the sole learned element of the stitched models.
+
+![Encoder-A, a trained linear layer, then Decoder-B: digits are legible again](A%20--%3E%20Linear%20--%3E%20B.png)
+
+![Encoder-B, a trained linear layer, then Decoder-A: digits are legible again](B%20--%3E%20Linear%20--%3E%20A.png)
 
 This fun little project shows that when two networks with different random initializations learn the same data, although the *literal values* of their latent spaces are different, they learn the same structures!
