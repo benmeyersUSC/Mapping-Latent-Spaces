@@ -1,2 +1,3 @@
 title: Mapping Latent Spaces
 tagline: Autoencoders snipped at the latent middle and sewn back together
+description: Very basic program and README mapping latent spaces of two autoencoders to each other. Uses MNIST digit images; shows highly accurate pair of autoencoders (A and B), snips them at latent middle and sews them back mismatched (A -> B, B -> A) with linear layer between (first random, then trained with heads/tails frozen). 
